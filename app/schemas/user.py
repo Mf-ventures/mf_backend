@@ -15,8 +15,8 @@ class UserBase(BaseModel):
 
 class UserCreate(UserBase):
     role: UserRole
-    # Optional: when omitted, the user is invited — a random password is generated
-    # server-side and the user is emailed a link to set their own password.
+    # Deprecated and ignored: every new user is invited the same way, with a
+    # random server-side password and an emailed link to set their own.
     password: str | None = Field(default=None, min_length=8, max_length=128)
 
 

@@ -266,7 +266,7 @@ async def test_invited_user_gets_email_and_can_set_password(client, admin, monke
 
 
 @pytest.mark.asyncio
-async def test_created_user_with_explicit_password_gets_welcome_email_not_invite(client, admin, monkeypatch):
+async def test_created_user_with_explicit_password_still_gets_invite_link(client, admin, monkeypatch):
     sent = []
 
     async def fake_send(to, subject, body):
@@ -286,12 +286,23 @@ async def test_created_user_with_explicit_password_gets_welcome_email_not_invite
     )
     assert r.status_code == 201, r.text
 
+    # The supplied password is ignored: it does not work for login, and the
+    # user still gets the same set-your-own-password invite link.
     assert len(sent) == 1
     to, subject, body = sent[0]
     assert to == "presetsupervisor@example.com"
-    assert "token=" not in body
+    assert "token=" in body
+
+    rejected = await client.post(
+        f"{API}/auth/login", data={"username": "presetsupervisor@example.com", "password": "AdminChosen123!"}
+    )
+    assert rejected.status_code == 401
+
+    token = body.split("token=")[1].split()[0]
+    reset = await client.post(f"{API}/auth/reset-password", json={"token": token, "new_password": "ChosenByMe123!"})
+    assert reset.status_code == 200
 
     login = await client.post(
-        f"{API}/auth/login", data={"username": "presetsupervisor@example.com", "password": "AdminChosen123!"}
+        f"{API}/auth/login", data={"username": "presetsupervisor@example.com", "password": "ChosenByMe123!"}
     )
     assert login.status_code == 200
