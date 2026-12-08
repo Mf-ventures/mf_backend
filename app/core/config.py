@@ -46,6 +46,7 @@ class Settings(BaseSettings):
 
     # --- Password reset / email ---
     PASSWORD_RESET_EXPIRE_MINUTES: int = 30
+    INVITE_EXPIRE_MINUTES: int = 10080  # 7 days — the "set your password" link sent to a newly invited user
     FRONTEND_URL: str = "http://localhost:5173"
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587

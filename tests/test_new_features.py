@@ -229,3 +229,69 @@ async def test_refresh_token_without_pwd_claim_is_rejected(client, mechanic):
 
     legacy = _create_token(str(mechanic.id), timedelta(minutes=5), "refresh")
     assert (await client.post(f"{API}/auth/refresh", json={"refresh_token": legacy})).status_code == 401
+
+
+# ---------- user invitation (admin creates a user with no password) ----------
+
+@pytest.mark.asyncio
+async def test_invited_user_gets_email_and_can_set_password(client, admin, monkeypatch):
+    sent = []
+
+    async def fake_send(to, subject, body):
+        sent.append((to, subject, body))
+
+    monkeypatch.setattr("app.api.v1.endpoints.users.send_email", fake_send)
+
+    r = await client.post(
+        f"{API}/users",
+        json={"full_name": "New Mechanic", "email": "newmechanic@example.com", "role": "mechanic"},
+        headers=auth_headers(admin),
+    )
+    assert r.status_code == 201, r.text
+
+    assert len(sent) == 1
+    to, subject, body = sent[0]
+    assert to == "newmechanic@example.com"
+    assert "added" in subject.lower()
+    assert "token=" in body
+
+    token = body.split("token=")[1].split()[0]
+    reset = await client.post(f"{API}/auth/reset-password", json={"token": token, "new_password": "FirstLogin123!"})
+    assert reset.status_code == 200
+
+    login = await client.post(
+        f"{API}/auth/login", data={"username": "newmechanic@example.com", "password": "FirstLogin123!"}
+    )
+    assert login.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_created_user_with_explicit_password_gets_welcome_email_not_invite(client, admin, monkeypatch):
+    sent = []
+
+    async def fake_send(to, subject, body):
+        sent.append((to, subject, body))
+
+    monkeypatch.setattr("app.api.v1.endpoints.users.send_email", fake_send)
+
+    r = await client.post(
+        f"{API}/users",
+        json={
+            "full_name": "Preset Supervisor",
+            "email": "presetsupervisor@example.com",
+            "role": "supervisor",
+            "password": "AdminChosen123!",
+        },
+        headers=auth_headers(admin),
+    )
+    assert r.status_code == 201, r.text
+
+    assert len(sent) == 1
+    to, subject, body = sent[0]
+    assert to == "presetsupervisor@example.com"
+    assert "token=" not in body
+
+    login = await client.post(
+        f"{API}/auth/login", data={"username": "presetsupervisor@example.com", "password": "AdminChosen123!"}
+    )
+    assert login.status_code == 200

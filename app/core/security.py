@@ -67,6 +67,19 @@ def create_password_reset_token(subject: str, hashed_password: str) -> str:
     )
 
 
+def create_invite_token(subject: str, hashed_password: str) -> str:
+    """Longer-lived variant of the password reset token, used for the
+    'set your password' link sent when an Admin creates a new user account.
+    Reuses the "reset" token type so it verifies through the same
+    /auth/reset-password endpoint with no extra code path."""
+    return _create_token(
+        subject,
+        timedelta(minutes=settings.INVITE_EXPIRE_MINUTES),
+        "reset",
+        extra={"pwd": password_fingerprint(hashed_password)},
+    )
+
+
 def decode_token(token: str) -> dict:
     """Raises JWTError on failure — caller is expected to catch it."""
     return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])

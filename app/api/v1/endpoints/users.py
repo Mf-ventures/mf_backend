@@ -1,26 +1,39 @@
+import secrets
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import Pagination, get_current_user, require_roles
+from app.core.config import settings
 from app.core.constants import UserRole
 from app.core.exceptions import ConflictError, NotFoundError, PermissionDeniedError
-from app.core.security import hash_password
+from app.core.security import create_invite_token, hash_password
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.user import UserCreate, UserOut, UserUpdate
+from app.services.email_service import send_email
 
 router = APIRouter(prefix="/users", tags=["users"])
 
 
 @router.post("", response_model=UserOut, status_code=201, dependencies=[Depends(require_roles(UserRole.ADMIN))])
-async def create_user(payload: UserCreate, db: AsyncSession = Depends(get_db)):
+async def create_user(
+    payload: UserCreate,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+):
     existing = await db.execute(select(User).where(User.email == payload.email))
     if existing.scalar_one_or_none():
         raise ConflictError("A user with this email already exists.")
+
+    # Admin leaves password blank to invite the user: a random, never-disclosed
+    # password is generated so the account can't be logged into until the user
+    # sets their own via the emailed link.
+    invited = payload.password is None
+    raw_password = payload.password or secrets.token_urlsafe(32)
 
     user = User(
         full_name=payload.full_name,
@@ -28,11 +41,44 @@ async def create_user(payload: UserCreate, db: AsyncSession = Depends(get_db)):
         phone_number=payload.phone_number,
         site=payload.site,
         role=payload.role,
-        hashed_password=hash_password(payload.password),
+        hashed_password=hash_password(raw_password),
     )
     db.add(user)
     await db.commit()
     await db.refresh(user)
+
+    login_url = f"{settings.FRONTEND_URL}/login"
+    if invited:
+        token = create_invite_token(str(user.id), user.hashed_password)
+        set_password_link = f"{settings.FRONTEND_URL}/reset-password?token={token}"
+        invite_expire_days = settings.INVITE_EXPIRE_MINUTES // 1440
+        background_tasks.add_task(
+            send_email,
+            user.email,
+            "You've been added to MF Ventures Equipment Maintenance",
+            f"Hi {user.full_name},\n\n"
+            f"An account has been created for you on the MF Ventures Equipment "
+            f"Maintenance system as a {user.role.value}.\n\n"
+            f"Set your password here to activate your account "
+            f"(link valid for {invite_expire_days} days):\n{set_password_link}\n\n"
+            f"Once set, log in at:\n{login_url}\n\n"
+            f"Your login email is: {user.email}\n\n"
+            "If you were not expecting this, you can ignore this email.",
+        )
+    else:
+        background_tasks.add_task(
+            send_email,
+            user.email,
+            "Your MF Ventures Equipment Maintenance account",
+            f"Hi {user.full_name},\n\n"
+            f"An account has been created for you on the MF Ventures Equipment "
+            f"Maintenance system as a {user.role.value}.\n\n"
+            f"Log in at:\n{login_url}\n\n"
+            f"Your login email is: {user.email}\n"
+            "Use the password provided to you separately by your administrator.\n\n"
+            "If you were not expecting this, please contact your administrator.",
+        )
+
     return user
 
 

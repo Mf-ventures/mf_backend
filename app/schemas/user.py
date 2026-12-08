@@ -15,7 +15,9 @@ class UserBase(BaseModel):
 
 class UserCreate(UserBase):
     role: UserRole
-    password: str = Field(min_length=8, max_length=128)
+    # Optional: when omitted, the user is invited — a random password is generated
+    # server-side and the user is emailed a link to set their own password.
+    password: str | None = Field(default=None, min_length=8, max_length=128)
 
 
 class UserUpdate(BaseModel):
