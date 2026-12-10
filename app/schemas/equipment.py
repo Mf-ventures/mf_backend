@@ -13,6 +13,7 @@ class EquipmentBase(BaseModel):
     registration_number: str = Field(min_length=1, max_length=100)
     serial_number: str | None = None
     model_number: str | None = None
+    model_name: str | None = None
     capacity_spec: str | None = None
     tonnage: float | None = Field(default=None, ge=0)
     current_location: str | None = None
@@ -29,6 +30,7 @@ class EquipmentUpdate(BaseModel):
     equipment_type: str | None = None
     serial_number: str | None = None
     model_number: str | None = None
+    model_name: str | None = None
     capacity_spec: str | None = None
     tonnage: float | None = Field(default=None, ge=0)
     current_location: str | None = None

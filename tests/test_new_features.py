@@ -32,6 +32,26 @@ async def test_create_equipment_defaults_to_idle(client, admin):
 
 
 @pytest.mark.asyncio
+async def test_equipment_model_name_set_on_create_and_changed_on_update(client, admin):
+    r = await client.post(
+        f"{API}/equipment",
+        json={"name": "Bulldozer", "registration_number": "BD-1", "model_name": "Caterpillar D6"},
+        headers=auth_headers(admin),
+    )
+    assert r.status_code == 201, r.text
+    equipment = r.json()
+    assert equipment["model_name"] == "Caterpillar D6"
+
+    r = await client.patch(
+        f"{API}/equipment/{equipment['id']}",
+        json={"model_name": "Caterpillar D6T"},
+        headers=auth_headers(admin),
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["model_name"] == "Caterpillar D6T"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("bad", ["operational", "out_of_service", "nonsense"])
 async def test_create_equipment_rejects_old_statuses(client, admin, bad):
     r = await client.post(

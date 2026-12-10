@@ -15,6 +15,7 @@ class Equipment(UUIDPkMixin, TimestampMixin, Base):
     registration_number: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
     serial_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
     model_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    model_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
     capacity_spec: Mapped[str | None] = mapped_column(String(255), nullable=True)
     tonnage: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
     current_location: Mapped[str | None] = mapped_column(String(150), nullable=True)
